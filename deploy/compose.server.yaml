@@ -1,0 +1,70 @@
+name: project-tracker-server
+
+x-api-build: &api-build
+  context: ..
+  dockerfile: Dockerfile
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: project_tracker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in server.env}
+      MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?Set MIGRATION_DB_PASSWORD in server.env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in server.env}
+    ports:
+      - "127.0.0.1:5438:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./initdb.sh:/docker-entrypoint-initdb.d/010-tracker.sh:ro
+    shm_size: 128mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d project_tracker"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    image: project-tracker-api:${IMAGE_TAG:?Set IMAGE_TAG in server.env}
+    build: *api-build
+    # Linux host networking retains the existing loopback-only API boundary.
+    network_mode: host
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tracker_app:${APP_DB_PASSWORD:?}@127.0.0.1:5438/project_tracker?sslmode=disable
+      HTTP_ADDR: 127.0.0.1:8080
+      REPORT_TIMEZONE: ${REPORT_TIMEZONE:-Asia/Jakarta}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+    logging: *logging
+
+  migrate:
+    image: project-tracker-api:${IMAGE_TAG:?Set IMAGE_TAG in server.env}
+    build: *api-build
+    profiles: [tools]
+    network_mode: host
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tracker_migrator:${MIGRATION_DB_PASSWORD:?}@127.0.0.1:5438/project_tracker?sslmode=disable
+    entrypoint: ["/app/migrate"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+volumes:
+  pgdata:

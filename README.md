@@ -104,6 +104,8 @@ The integration suite creates and removes its own schema. It verifies CRUD, migr
 
 ## Database Lifecycle
 
+For server setup, see [DEPLOYMENT.md](DEPLOYMENT.md). It uses Git checkouts, Docker Compose for Go/PostgreSQL, and a React build copied to `/var/www/` and served by host Nginx. It also covers private SSH access and the remaining OAuth requirements for public deployment.
+
 `docker compose down` stops the local database while retaining its named volume. Reuse that volume when restarting. Treat volume deletion and restore operations as explicit data-management tasks.
 
 Before schema changes, take a PostgreSQL backup of the target database. Do not treat the tracker's existing browser JSON export as a backup of this new database: those stores remain separate until frontend integration and migration are implemented.

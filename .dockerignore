@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+bin
+frontend
+node_modules
+deploy/server.env
+*.tar.gz
+*.log
+coverage.out
+.DS_Store
