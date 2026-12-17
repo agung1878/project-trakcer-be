@@ -7,7 +7,7 @@ import (
 	"project_tracker/internal/domain"
 )
 
-func (s *Store) Members(ctx context.Context, id int64) ([]domain.Member, int64, error) {
+func (s *Store) Members(ctx context.Context, id string) ([]domain.Member, int64, error) {
 	var result []domain.Member
 	version, err := s.readProject(ctx, id, func(tx pgx.Tx) error {
 		var err error
@@ -16,7 +16,7 @@ func (s *Store) Members(ctx context.Context, id int64) ([]domain.Member, int64, 
 	})
 	return result, version, err
 }
-func (s *Store) ReplaceMembers(ctx context.Context, id, expected int64, items []domain.Member) (int64, error) {
+func (s *Store) ReplaceMembers(ctx context.Context, id string, expected int64, items []domain.Member) (int64, error) {
 	return s.projectWrite(ctx, id, expected, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM project_members WHERE project_id=$1`, id); err != nil {
 			return err
@@ -29,28 +29,28 @@ func (s *Store) ReplaceMembers(ctx context.Context, id, expected int64, items []
 		return nil
 	})
 }
-func (s *Store) ProjectStakeholders(ctx context.Context, id int64) ([]int64, int64, error) {
-	result := []int64{}
+func (s *Store) ProjectStakeholders(ctx context.Context, id string) ([]string, int64, error) {
+	result := []string{}
 	version, err := s.readProject(ctx, id, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT stakeholder_id FROM project_stakeholders WHERE project_id=$1 ORDER BY position`, id)
 		if err != nil {
 			return err
 		}
-		result, err = pgx.CollectRows(rows, pgx.RowTo[int64])
+		result, err = pgx.CollectRows(rows, pgx.RowTo[string])
 		if result == nil {
-			result = []int64{}
+			result = []string{}
 		}
 		return err
 	})
 	return result, version, err
 }
-func (s *Store) ReplaceProjectStakeholders(ctx context.Context, id, expected int64, ids []int64) (int64, error) {
+func (s *Store) ReplaceProjectStakeholders(ctx context.Context, id string, expected int64, ids []string) (int64, error) {
 	if ids == nil {
-		ids = []int64{}
+		ids = []string{}
 	}
 	return s.projectWrite(ctx, id, expected, func(tx pgx.Tx) error {
 		// Remove only departed stakeholders, preserving RACI for retained members.
-		if _, err := tx.Exec(ctx, `DELETE FROM project_stakeholders WHERE project_id=$1 AND NOT(stakeholder_id=ANY($2::bigint[]))`, id, ids); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM project_stakeholders WHERE project_id=$1 AND NOT(stakeholder_id=ANY($2::uuid[]))`, id, ids); err != nil {
 			return err
 		}
 		// Temporarily move existing positions out of the replacement range.
@@ -69,7 +69,7 @@ func (s *Store) ReplaceProjectStakeholders(ctx context.Context, id, expected int
 func (s *Store) Activities(ctx context.Context) ([]domain.Activity, error) {
 	return many[domain.Activity](ctx, s.Pool, `SELECT key,label FROM raci_activities ORDER BY position`)
 }
-func (s *Store) RACI(ctx context.Context, id int64) ([]domain.RACIAssignment, int64, error) {
+func (s *Store) RACI(ctx context.Context, id string) ([]domain.RACIAssignment, int64, error) {
 	var result []domain.RACIAssignment
 	version, err := s.readProject(ctx, id, func(tx pgx.Tx) error {
 		var err error
@@ -80,7 +80,7 @@ func (s *Store) RACI(ctx context.Context, id int64) ([]domain.RACIAssignment, in
 	})
 	return result, version, err
 }
-func (s *Store) ReplaceRACI(ctx context.Context, id, expected int64, items []domain.RACIAssignment) (int64, error) {
+func (s *Store) ReplaceRACI(ctx context.Context, id string, expected int64, items []domain.RACIAssignment) (int64, error) {
 	return s.projectWrite(ctx, id, expected, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM raci_assignments WHERE project_id=$1`, id); err != nil {
 			return err

@@ -3,7 +3,6 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -28,11 +27,12 @@ func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if value := q.Get("pic_id"); value != "" {
-		f.PICID, err = strconv.ParseInt(value, 10, 64)
-		if err != nil || f.PICID <= 0 {
-			a.error(w, &httpError{400, "invalid_id", "pic_id must be positive"})
+		f.PICID = value
+		if !domain.ValidID(value) {
+			a.error(w, &httpError{400, "invalid_id", "pic_id must be a UUID"})
 			return
 		}
+
 	}
 	items, err := a.store.ListProjects(r.Context(), f)
 	if err != nil {
@@ -56,7 +56,8 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, p)
 }
 func (a *API) saveProject(w http.ResponseWriter, r *http.Request) {
-	var id, version int64
+	var id string
+	var version int64
 	var err error
 	if r.Method == "PUT" {
 		id, version, err = mutation(r)
@@ -86,7 +87,7 @@ func (a *API) saveProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status == 201 {
-		w.Header().Set("Location", fmt.Sprintf("/api/v1/projects/%d", result.ID))
+		w.Header().Set("Location", fmt.Sprintf("/api/v1/projects/%s", result.ID))
 	}
 	etag(w, result.Version)
 	write(w, status, result)

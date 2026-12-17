@@ -42,7 +42,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://tracker_app:${APP_DB_PASSWORD:?}@127.0.0.1:5438/project_tracker?sslmode=disable
-      HTTP_ADDR: 127.0.0.1:8080
+      HTTP_ADDR: 127.0.0.1:8085
       REPORT_TIMEZONE: ${REPORT_TIMEZONE:-Asia/Jakarta}
     read_only: true
     cap_drop: [ALL]

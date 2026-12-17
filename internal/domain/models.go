@@ -3,20 +3,20 @@ package domain
 import "time"
 
 type Meta struct {
-	ID        int64     `json:"id" db:"id"`
+	ID        string    `json:"id" db:"id"`
 	Version   int64     `json:"version" db:"version"`
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
 	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
 }
 
 type ProjectInput struct {
-	Code      string `json:"kode" db:"code"`
-	Name      string `json:"nama" db:"name"`
-	Client    string `json:"klien" db:"client"`
-	StartDate string `json:"mulai" db:"start_date"`
-	EndDate   string `json:"selesai" db:"end_date"`
-	Status    string `json:"status" db:"status"`
-	Notes     string `json:"catatan" db:"notes"`
+	ParentProjectID *string `json:"parent_project_id" db:"parent_project_id"`
+	Name            string  `json:"nama" db:"name"`
+	Client          string  `json:"klien" db:"client"`
+	StartDate       string  `json:"mulai" db:"start_date"`
+	EndDate         string  `json:"selesai" db:"end_date"`
+	Status          string  `json:"status" db:"status"`
+	Notes           string  `json:"catatan" db:"notes"`
 }
 
 type Project struct {
@@ -28,15 +28,21 @@ type Project struct {
 }
 
 type PersonInput struct {
-	Name     string `json:"nama" db:"name"`
-	JobTitle string `json:"jabatan" db:"job_title"`
-	Division string `json:"divisi" db:"division"`
-	Skills   string `json:"skill" db:"skills"`
-	Notes    string `json:"catatan" db:"notes"`
+	Name      string  `json:"nama" db:"name"`
+	JabatanID *string `json:"jabatan_id" db:"jabatan_id"`
+	Division  string  `json:"divisi" db:"division"`
+	Skills    string  `json:"skill" db:"skills"`
+	Notes     string  `json:"catatan" db:"notes"`
 }
 type Person struct {
 	Meta
 	PersonInput
+	JobTitle    string `json:"jabatan" db:"job_title"`
+	Username    string `json:"username" db:"username"`
+	Email       string `json:"email" db:"email"`
+	Active      bool   `json:"is_active" db:"is_active"`
+	MustChange  bool   `json:"must_change_password" db:"must_change_password"`
+	HasPassword bool   `json:"has_password" db:"has_password"`
 }
 
 type StakeholderInput struct {
@@ -54,33 +60,33 @@ type Stakeholder struct {
 }
 
 type StageInput struct {
-	Name        string  `json:"nama" db:"name"`
-	Division    string  `json:"divisi" db:"division"`
-	Target      string  `json:"target" db:"target_date"`
-	Weight      int     `json:"bobot" db:"weight"`
-	Done        bool    `json:"done" db:"done"`
-	DoneAt      string  `json:"doneAt" db:"completed_on"`
-	Notes       string  `json:"catatan" db:"notes"`
-	Source      string  `json:"src" db:"source"`
-	AssigneeIDs []int64 `json:"assignee_ids" db:"assignee_ids"`
+	Name        string   `json:"nama" db:"name"`
+	Division    string   `json:"divisi" db:"division"`
+	Target      string   `json:"target" db:"target_date"`
+	Weight      int      `json:"bobot" db:"weight"`
+	Done        bool     `json:"done" db:"done"`
+	DoneAt      string   `json:"doneAt" db:"completed_on"`
+	Notes       string   `json:"catatan" db:"notes"`
+	Source      string   `json:"src" db:"source"`
+	AssigneeIDs []string `json:"assignee_ids" db:"assignee_ids"`
 }
 type Stage struct {
-	ID        int64 `json:"id" db:"id"`
-	ProjectID int64 `json:"project_id" db:"project_id"`
-	Position  int   `json:"position" db:"position"`
+	ID        string `json:"id" db:"id"`
+	ProjectID string `json:"project_id" db:"project_id"`
+	Position  int    `json:"position" db:"position"`
 	StageInput
 }
 
 type Member struct {
-	PersonID int64  `json:"person_id" db:"person_id"`
+	PersonID string `json:"person_id" db:"person_id"`
 	Role     string `json:"role" db:"role"`
 	Label    string `json:"label" db:"label"`
 }
 type RACIAssignment struct {
-	Activity      string `json:"activity" db:"activity_key"`
-	Subject       string `json:"subject" db:"subject"`
-	StakeholderID *int64 `json:"stakeholder_id,omitempty" db:"stakeholder_id"`
-	Value         string `json:"value" db:"value"`
+	Activity      string  `json:"activity" db:"activity_key"`
+	Subject       string  `json:"subject" db:"subject"`
+	StakeholderID *string `json:"stakeholder_id,omitempty" db:"stakeholder_id"`
+	Value         string  `json:"value" db:"value"`
 }
 type Activity struct {
 	Key   string `json:"key" db:"key"`
@@ -95,7 +101,7 @@ type Page[T any] struct {
 type ProjectFilter struct {
 	Query  string
 	Status string
-	PICID  int64
+	PICID  string
 	Limit  int
 	Offset int
 }

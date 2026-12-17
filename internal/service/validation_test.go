@@ -13,6 +13,8 @@ func TestProjectRejectsInvalidDatesAndStatus(t *testing.T) {
 		name   string
 		change func(*domain.ProjectInput)
 	}{
+		{"nonpositive parent", func(p *domain.ProjectInput) { id := "not-a-uuid"; p.ParentProjectID = &id }},
+		{"negative parent", func(p *domain.ProjectInput) { id := ""; p.ParentProjectID = &id }},
 		{"missing name", func(p *domain.ProjectInput) { p.Name = "  " }},
 		{"invalid calendar date", func(p *domain.ProjectInput) { p.StartDate = "2027-02-30" }},
 		{"reversed range", func(p *domain.ProjectInput) { p.EndDate = "2026-12-31" }},
@@ -56,7 +58,7 @@ func TestStageCompletionPreservesHistoryAndClearsOnReopen(t *testing.T) {
 	}
 }
 func TestStageAndAssignmentValidation(t *testing.T) {
-	input := domain.StageInput{Name: "QA", Division: "QA", Weight: 2, AssigneeIDs: []int64{1, 1}}
+	input := domain.StageInput{Name: "QA", Division: "QA", Weight: 2, AssigneeIDs: []string{"00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000001"}}
 	if err := Stage(&input); err == nil {
 		t.Fatal("accepted duplicate assignees")
 	}
@@ -70,13 +72,13 @@ func TestStageAndAssignmentValidation(t *testing.T) {
 	if err := Stage(&input); err == nil {
 		t.Fatal("accepted invalid target date")
 	}
-	if err := Members([]domain.Member{{PersonID: 1, Role: "pic"}, {PersonID: 2, Role: "pic"}}); err == nil {
+	if err := Members([]domain.Member{{PersonID: "00000000-0000-4000-8000-000000000001", Role: "pic"}, {PersonID: "00000000-0000-4000-8000-000000000002", Role: "pic"}}); err == nil {
 		t.Fatal("accepted two PICs")
 	}
-	if err := Members([]domain.Member{{PersonID: 1, Role: "pic"}, {PersonID: 1, Role: "qa"}}); err != nil {
+	if err := Members([]domain.Member{{PersonID: "00000000-0000-4000-8000-000000000001", Role: "pic"}, {PersonID: "00000000-0000-4000-8000-000000000001", Role: "qa"}}); err != nil {
 		t.Fatal(err)
 	}
-	id := int64(2)
+	id := "00000000-0000-4000-8000-000000000002"
 	if err := RACI([]domain.RACIAssignment{{Activity: "scope", Subject: "pic", StakeholderID: &id, Value: "A"}}); err == nil {
 		t.Fatal("accepted stakeholder ID for PIC")
 	}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"project_tracker/internal/domain"
+	"project_tracker/internal/repository"
 	"project_tracker/internal/service"
 )
 
@@ -47,7 +48,7 @@ func (a *API) saveStage(w http.ResponseWriter, r *http.Request) {
 		a.error(w, err)
 		return
 	}
-	var stageID int64
+	var stageID string
 	if r.Method == "PUT" {
 		stageID, err = pathID(r, "stageID")
 		if err != nil {
@@ -63,6 +64,10 @@ func (a *API) saveStage(w http.ResponseWriter, r *http.Request) {
 		a.error(w, err)
 		return
 	}
+	if input.Source == "plane" && !permitted(current(r), "imports.manage") {
+		a.error(w, repository.ErrForbidden)
+		return
+	}
 	item, version, err := a.store.SaveStage(r.Context(), id, stageID, expected, input)
 	if err != nil {
 		a.error(w, err)
@@ -71,7 +76,7 @@ func (a *API) saveStage(w http.ResponseWriter, r *http.Request) {
 	status := 200
 	if r.Method == "POST" {
 		status = 201
-		w.Header().Set("Location", fmt.Sprintf("/api/v1/projects/%d/stages/%d", id, item.ID))
+		w.Header().Set("Location", fmt.Sprintf("/api/v1/projects/%s/stages/%s", id, item.ID))
 	}
 	etag(w, version)
 	write(w, status, map[string]any{"data": item, "version": version})
@@ -102,7 +107,7 @@ func (a *API) reorderStages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		IDs *[]int64 `json:"ids"`
+		IDs *[]string `json:"ids"`
 	}
 	if err = decode(w, r, &input); err == nil && input.IDs == nil {
 		err = &service.ValidationError{Field: "ids", Message: "must be an array, including [] for an empty project"}

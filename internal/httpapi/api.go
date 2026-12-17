@@ -23,8 +23,9 @@ import (
 )
 
 type API struct {
-	store *repository.Store
-	log   *slog.Logger
+	handler http.Handler
+	store   *repository.Store
+	log     *slog.Logger
 }
 type responseError struct {
 	Code    string `json:"code"`
@@ -39,8 +40,20 @@ type httpError struct {
 func (e *httpError) Error() string { return e.message }
 
 func New(store *repository.Store, logger *slog.Logger) http.Handler {
-	a := &API{store, logger}
+	a := &API{store: store, log: logger}
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/auth/login", a.login)
+	mux.HandleFunc("GET /api/v1/auth/me", a.me)
+	mux.HandleFunc("POST /api/v1/auth/logout", a.logout)
+	mux.HandleFunc("POST /api/v1/auth/password", a.password)
+	mux.HandleFunc("PUT /api/v1/people/{id}/account", a.account)
+	for _, kind := range []string{"jabatan", "permissions"} {
+		mux.HandleFunc("GET /api/v1/"+kind, a.masters)
+		mux.HandleFunc("POST /api/v1/"+kind, a.masters)
+		mux.HandleFunc("PUT /api/v1/"+kind+"/{id}", a.masters)
+		mux.HandleFunc("DELETE /api/v1/"+kind+"/{id}", a.masters)
+	}
+
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		if err := store.Pool.Ping(r.Context()); err != nil {
@@ -77,7 +90,8 @@ func New(store *repository.Store, logger *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /api/v1/raci-activities", a.activities)
 	mux.HandleFunc("GET /api/v1/projects/{id}/raci", a.getRACI)
 	mux.HandleFunc("PUT /api/v1/projects/{id}/raci", a.replaceRACI)
-	return a.boundary(mux)
+	a.handler = a.boundary(a.authorize(mux))
+	return a
 }
 
 func (a *API) boundary(next http.Handler) http.Handler {
@@ -134,6 +148,14 @@ func (a *API) error(w http.ResponseWriter, err error) {
 	var validation *service.ValidationError
 	var client *httpError
 	switch {
+	case errors.Is(err, repository.ErrSession):
+		fail(w, 401, "unauthenticated", err.Error(), "")
+	case errors.Is(err, repository.ErrCredentials):
+		fail(w, 401, "invalid_credentials", err.Error(), "")
+	case errors.Is(err, repository.ErrForbidden):
+		fail(w, 403, "forbidden", err.Error(), "")
+	case errors.Is(err, repository.ErrRate):
+		fail(w, 429, "rate_limited", err.Error(), "")
 	case errors.As(err, &validation):
 		fail(w, 422, "validation", validation.Message, validation.Field)
 	case errors.As(err, &client):
@@ -146,6 +168,8 @@ func (a *API) error(w http.ResponseWriter, err error) {
 		fail(w, 409, "reference_conflict", err.Error(), "")
 	case errors.Is(err, repository.ErrConstraint):
 		fail(w, 422, "constraint", err.Error(), "")
+	case errors.Is(err, repository.ErrParentCycle):
+		fail(w, 422, "invalid_parent", err.Error(), "parent_project_id")
 	case errors.Is(err, repository.ErrOrder):
 		fail(w, 422, "validation", err.Error(), "ids")
 	case errors.Is(err, context.DeadlineExceeded):
@@ -179,10 +203,10 @@ func bodyError(err error) error {
 	}
 	return &httpError{400, "invalid_json", "body must be a JSON object with known fields and valid value types"}
 }
-func pathID(r *http.Request, key string) (int64, error) {
-	id, err := strconv.ParseInt(r.PathValue(key), 10, 64)
-	if err != nil || id <= 0 {
-		return 0, &httpError{400, "invalid_id", key + " must be a positive integer"}
+func pathID(r *http.Request, key string) (string, error) {
+	id := r.PathValue(key)
+	if !domain.ValidID(id) {
+		return "", &httpError{400, "invalid_id", key + " must be a UUID"}
 	}
 	return id, nil
 }
@@ -203,10 +227,10 @@ func expected(r *http.Request) (int64, error) {
 	}
 	return n, nil
 }
-func mutation(r *http.Request) (int64, int64, error) {
+func mutation(r *http.Request) (string, int64, error) {
 	id, err := pathID(r, "id")
 	if err != nil {
-		return 0, 0, err
+		return "", 0, err
 	}
 	v, err := expected(r)
 	return id, v, err
@@ -243,3 +267,5 @@ func page[T any](w http.ResponseWriter, items []T, limit, offset int) {
 	}
 	write(w, 200, domain.Page[T]{Data: items, Limit: limit, Offset: offset, HasMore: hasMore})
 }
+
+func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.ServeHTTP(w, r) }

@@ -15,7 +15,7 @@ const stageSelect = `SELECT s.id,s.project_id,s.position,s.name,s.division,
  ARRAY(SELECT a.person_id FROM stage_assignees a WHERE a.stage_id=s.id ORDER BY a.position) AS assignee_ids
  FROM stages s `
 
-func (s *Store) ListStages(ctx context.Context, projectID int64) ([]domain.Stage, int64, error) {
+func (s *Store) ListStages(ctx context.Context, projectID string) ([]domain.Stage, int64, error) {
 	var result []domain.Stage
 	version, err := s.readProject(ctx, projectID, func(tx pgx.Tx) error {
 		var err error
@@ -24,7 +24,7 @@ func (s *Store) ListStages(ctx context.Context, projectID int64) ([]domain.Stage
 	})
 	return result, version, err
 }
-func (s *Store) GetStage(ctx context.Context, projectID, id int64) (domain.Stage, int64, error) {
+func (s *Store) GetStage(ctx context.Context, projectID, id string) (domain.Stage, int64, error) {
 	var result domain.Stage
 	version, err := s.readProject(ctx, projectID, func(tx pgx.Tx) error {
 		var err error
@@ -36,11 +36,11 @@ func (s *Store) GetStage(ctx context.Context, projectID, id int64) (domain.Stage
 
 // SaveStage appends when id=0; otherwise it fully replaces one stage. Assignment
 // replacement, completion normalization, and version increments commit together.
-func (s *Store) SaveStage(ctx context.Context, projectID, id, expected int64, input domain.StageInput) (domain.Stage, int64, error) {
+func (s *Store) SaveStage(ctx context.Context, projectID, id string, expected int64, input domain.StageInput) (domain.Stage, int64, error) {
 	var result domain.Stage
 	version, err := s.projectWrite(ctx, projectID, expected, func(tx pgx.Tx) error {
 		var previous *domain.StageInput
-		if id != 0 {
+		if id != "" {
 			old, err := one[domain.Stage](ctx, tx, stageSelect+`WHERE s.project_id=$1 AND s.id=$2`, projectID, id)
 			if err != nil {
 				return err
@@ -48,7 +48,7 @@ func (s *Store) SaveStage(ctx context.Context, projectID, id, expected int64, in
 			previous = &old.StageInput
 		}
 		domain.NormalizeCompletion(&input, previous, s.Now().In(s.Location).Format(time.DateOnly))
-		if id == 0 {
+		if id == "" {
 			var count int
 			if err := tx.QueryRow(ctx, `SELECT count(*) FROM stages WHERE project_id=$1`, projectID).Scan(&count); err != nil {
 				return err
@@ -80,7 +80,7 @@ func (s *Store) SaveStage(ctx context.Context, projectID, id, expected int64, in
 	})
 	return result, version, err
 }
-func (s *Store) DeleteStage(ctx context.Context, projectID, id, expected int64) (int64, error) {
+func (s *Store) DeleteStage(ctx context.Context, projectID, id string, expected int64) (int64, error) {
 	return s.projectWrite(ctx, projectID, expected, func(tx pgx.Tx) error {
 		var position int
 		if err := tx.QueryRow(ctx, `DELETE FROM stages WHERE project_id=$1 AND id=$2 RETURNING position`, projectID, id).Scan(&position); err != nil {
@@ -90,13 +90,13 @@ func (s *Store) DeleteStage(ctx context.Context, projectID, id, expected int64) 
 		return err
 	})
 }
-func (s *Store) ReorderStages(ctx context.Context, projectID, expected int64, ids []int64) (int64, error) {
+func (s *Store) ReorderStages(ctx context.Context, projectID string, expected int64, ids []string) (int64, error) {
 	return s.projectWrite(ctx, projectID, expected, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id FROM stages WHERE project_id=$1 ORDER BY id`, projectID)
 		if err != nil {
 			return err
 		}
-		existing, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		existing, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil {
 			return err
 		}

@@ -44,13 +44,16 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if err = repository.New(pool, cfg.Location).Bootstrap(ctx, os.Getenv("BOOTSTRAP_SUPERADMIN_PASSWORD")); err != nil {
+		return err
+	}
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: httpapi.New(repository.New(pool, cfg.Location), logger),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
 	}
 	errorsCh := make(chan error, 1)
 	go func() { errorsCh <- server.ListenAndServe() }()
-	logger.Info("local CRUD API starting", "address", cfg.HTTPAddr, "timezone", cfg.Location.String(), "authentication", "OAuth not implemented; loopback access only")
+	logger.Info("local CRUD API starting", "address", cfg.HTTPAddr, "timezone", cfg.Location.String(), "authentication", "session cookies")
 	select {
 	case err := <-errorsCh:
 		if errors.Is(err, http.ErrServerClosed) {

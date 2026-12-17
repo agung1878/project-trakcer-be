@@ -41,15 +41,17 @@ func date(field, value string, required bool) error {
 func Status(s string) bool { return slices.Contains(statuses, s) }
 
 func Project(p *domain.ProjectInput) error {
+	if p.ParentProjectID != nil && !domain.ValidID(*p.ParentProjectID) {
+		return invalid("parent_project_id", "must be a UUID or null")
+	}
 	p.Name = strings.TrimSpace(p.Name)
-	p.Code = strings.TrimSpace(p.Code)
 	p.Client = strings.TrimSpace(p.Client)
 	for _, v := range []struct {
 		field, value string
 		max          int
 		required     bool
 	}{
-		{"nama", p.Name, 200, true}, {"kode", p.Code, 100, false}, {"klien", p.Client, 200, false}, {"catatan", p.Notes, 10000, false},
+		{"nama", p.Name, 200, true}, {"klien", p.Client, 200, false}, {"catatan", p.Notes, 10000, false},
 	} {
 		if err := text(v.field, v.value, v.max, v.required); err != nil {
 			return err
@@ -70,13 +72,16 @@ func Project(p *domain.ProjectInput) error {
 	return nil
 }
 func Person(p *domain.PersonInput) error {
+	if p.JabatanID != nil && !domain.ValidID(*p.JabatanID) {
+		return invalid("jabatan_id", "must be a UUID or null")
+	}
 	p.Name = strings.TrimSpace(p.Name)
 	for _, v := range []struct {
 		field, value string
 		max          int
 		required     bool
 	}{
-		{"nama", p.Name, 200, true}, {"jabatan", p.JobTitle, 200, false}, {"divisi", p.Division, 100, false}, {"skill", p.Skills, 2000, false}, {"catatan", p.Notes, 10000, false},
+		{"nama", p.Name, 200, true}, {"divisi", p.Division, 100, false}, {"skill", p.Skills, 2000, false}, {"catatan", p.Notes, 10000, false},
 	} {
 		if err := text(v.field, v.value, v.max, v.required); err != nil {
 			return err
@@ -129,18 +134,18 @@ func Stage(p *domain.StageInput) error {
 		return invalid("src", "must be empty or plane")
 	}
 	if p.AssigneeIDs == nil {
-		p.AssigneeIDs = []int64{}
+		p.AssigneeIDs = []string{}
 	}
 	return IDs("assignee_ids", p.AssigneeIDs)
 }
-func IDs(field string, ids []int64) error {
+func IDs(field string, ids []string) error {
 	if len(ids) > 1000 {
 		return invalid(field, "must contain at most 1000 entries")
 	}
-	seen := map[int64]bool{}
+	seen := map[string]bool{}
 	for _, id := range ids {
-		if id <= 0 || seen[id] {
-			return invalid(field, "must contain unique positive IDs")
+		if !domain.ValidID(id) || seen[id] {
+			return invalid(field, "must contain unique UUIDs")
 		}
 		seen[id] = true
 	}
@@ -153,13 +158,13 @@ func Members(members []domain.Member) error {
 	seen := map[string]bool{}
 	single := map[string]bool{}
 	for _, m := range members {
-		if m.PersonID <= 0 {
-			return invalid("person_id", "must be positive")
+		if !domain.ValidID(m.PersonID) {
+			return invalid("person_id", "must be a UUID")
 		}
 		if !slices.Contains([]string{"pic", "apic", "prog", "uiux", "qa", "lain"}, m.Role) {
 			return invalid("role", "must be pic, apic, prog, uiux, qa, or lain")
 		}
-		key := fmt.Sprintf("%d:%s", m.PersonID, m.Role)
+		key := fmt.Sprintf("%s:%s", m.PersonID, m.Role)
 		if seen[key] {
 			return invalid("members", "contains a duplicate person/role pair")
 		}
@@ -195,8 +200,8 @@ func RACI(items []domain.RACIAssignment) error {
 				return invalid("stakeholder_id", "must be omitted for the PIC role")
 			}
 		case "stakeholder":
-			if r.StakeholderID == nil || *r.StakeholderID <= 0 {
-				return invalid("stakeholder_id", "must be positive for a stakeholder subject")
+			if r.StakeholderID == nil || !domain.ValidID(*r.StakeholderID) {
+				return invalid("stakeholder_id", "must be a UUID for a stakeholder subject")
 			}
 			key += fmt.Sprint(*r.StakeholderID)
 		default:

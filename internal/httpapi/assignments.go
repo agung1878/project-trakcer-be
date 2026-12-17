@@ -69,7 +69,7 @@ func (a *API) replaceProjectStakeholders(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var input struct {
-		IDs *[]int64 `json:"ids"`
+		IDs *[]string `json:"ids"`
 	}
 	if err = decode(w, r, &input); err == nil && input.IDs == nil {
 		err = &service.ValidationError{Field: "ids", Message: "must be an array; [] explicitly clears membership"}

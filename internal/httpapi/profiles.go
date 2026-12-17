@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"project_tracker/internal/domain"
+	"project_tracker/internal/repository"
 	"project_tracker/internal/service"
 )
 
@@ -36,7 +37,8 @@ func (a *API) getPerson(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, p)
 }
 func (a *API) savePerson(w http.ResponseWriter, r *http.Request) {
-	var id, version int64
+	var id string
+	var version int64
 	var err error
 	if r.Method == "PUT" {
 		id, version, err = mutation(r)
@@ -53,6 +55,23 @@ func (a *API) savePerson(w http.ResponseWriter, r *http.Request) {
 		a.error(w, err)
 		return
 	}
+	if !permitted(current(r), "accounts.manage") {
+		if id == "" && input.JabatanID != nil {
+			a.error(w, repository.ErrForbidden)
+			return
+		}
+		if id != "" {
+			old, e := a.store.GetPerson(r.Context(), id)
+			if e != nil {
+				a.error(w, e)
+				return
+			}
+			if (old.JabatanID == nil) != (input.JabatanID == nil) || (old.JabatanID != nil && input.JabatanID != nil && *old.JabatanID != *input.JabatanID) {
+				a.error(w, repository.ErrForbidden)
+				return
+			}
+		}
+	}
 	var result domain.Person
 	status := 200
 	if r.Method == "POST" {
@@ -66,13 +85,24 @@ func (a *API) savePerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status == 201 {
-		w.Header().Set("Location", fmt.Sprintf("/api/v1/people/%d", result.ID))
+		w.Header().Set("Location", fmt.Sprintf("/api/v1/people/%s", result.ID))
 	}
 	etag(w, result.Version)
 	write(w, status, result)
 }
 func (a *API) deletePerson(w http.ResponseWriter, r *http.Request) {
 	id, version, err := mutation(r)
+	if err == nil && !permitted(current(r), "accounts.manage") {
+		person, e := a.store.GetPerson(r.Context(), id)
+		if e != nil {
+			a.error(w, e)
+			return
+		}
+		if person.Username != "" || person.HasPassword {
+			a.error(w, repository.ErrForbidden)
+			return
+		}
+	}
 	if err == nil {
 		err = a.store.DeletePerson(r.Context(), id, version)
 	}
@@ -110,7 +140,8 @@ func (a *API) getStakeholder(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, p)
 }
 func (a *API) saveStakeholder(w http.ResponseWriter, r *http.Request) {
-	var id, version int64
+	var id string
+	var version int64
 	var err error
 	if r.Method == "PUT" {
 		id, version, err = mutation(r)
@@ -140,7 +171,7 @@ func (a *API) saveStakeholder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status == 201 {
-		w.Header().Set("Location", fmt.Sprintf("/api/v1/stakeholders/%d", result.ID))
+		w.Header().Set("Location", fmt.Sprintf("/api/v1/stakeholders/%s", result.ID))
 	}
 	etag(w, result.Version)
 	write(w, status, result)
