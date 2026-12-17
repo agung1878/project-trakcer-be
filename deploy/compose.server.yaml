@@ -44,6 +44,8 @@ services:
       DATABASE_URL: postgres://tracker_app:${APP_DB_PASSWORD:?}@127.0.0.1:5438/project_tracker?sslmode=disable
       HTTP_ADDR: 127.0.0.1:8085
       REPORT_TIMEZONE: ${REPORT_TIMEZONE:-Asia/Jakarta}
+      BOOTSTRAP_SUPERADMIN_PASSWORD: ${BOOTSTRAP_SUPERADMIN_PASSWORD:-}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
